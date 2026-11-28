@@ -7,6 +7,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 
 APP_NAME = "LiftGurtlyHil"
+APP_VERSION = "2.5.4"
 BRANDS = ("Otis", "KONE", "Schindler")
 DISCLAIMER = ("СПРАВОЧНАЯ ИНФОРМАЦИЯ. Приложение не заменяет официальную документацию "
               "производителя. Диагностику и любые работы с лифтом должен выполнять "
@@ -40,7 +41,7 @@ class LiftGurtlyHil:
         self.root = root
         self.db = connect()
         self.closing = False
-        self.root.title(APP_NAME)
+        self.root.title(f"{APP_NAME} v{APP_VERSION}")
         self.root.geometry("1080x700")
         self.root.minsize(850, 560)
         self.root.configure(bg="#f1f5f9")
@@ -52,7 +53,7 @@ class LiftGurtlyHil:
         top = tk.Frame(self.root, bg="#0f172a", height=76)
         top.pack(fill="x")
         top.pack_propagate(False)
-        tk.Label(top, text="⬆  Lift", fg="white", bg="#0f172a",
+        tk.Label(top, text=f"⬆  Lift", fg="white", bg="#0f172a",
                  font=("Segoe UI", 22, "bold")).pack(side="left", padx=(22, 0))
         tk.Label(top, text="GurtlyHil", fg="#38bdf8", bg="#0f172a",
                  font=("Segoe UI", 22, "bold")).pack(side="left")
@@ -216,7 +217,7 @@ def launch():
     canvas=tk.Canvas(splash,width=width,height=height,bg="white",highlightthickness=0)
     canvas.pack(fill="both",expand=True)
     draw_brand(canvas)
-    canvas.create_text(320,210,text="Загрузка справочника…",fill="#64748b",font=("Segoe UI",9))
+    canvas.create_text(320,210,text=f"Загрузка справочника…  •  v{APP_VERSION}",fill="#64748b",font=("Segoe UI",9))
     def fade_in(a=0.0):
         a=min(1.0,a+0.08); splash.attributes("-alpha",a)
         if a<1: splash.after(25,lambda:fade_in(a))
