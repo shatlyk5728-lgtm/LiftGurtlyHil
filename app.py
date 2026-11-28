@@ -9,6 +9,7 @@ from pathlib import Path
 APP_NAME = "LiftGurtlyHil"
 APP_VERSION = "2.5.4"
 BRANDS = ("Otis", "KONE", "Schindler")
+REFERENCE_BRANDS = ("TKE / ThyssenKrupp", "Mitsubishi Electric", "Fujitec", "Hitachi", "Toshiba", "Hyundai", "Sigma", "Orona", "Monarch", "Xizi", "SJEC", "Wittur")
 FIELDS = ("name", "description", "possible_causes", "check_steps", "urgency", "safety_note", "source_note")
 COLUMNS = ("manufacturer", "model", "code") + FIELDS
 
@@ -67,7 +68,7 @@ def connect():
     CREATE TABLE IF NOT EXISTS favorites(error_id INTEGER PRIMARY KEY REFERENCES errors(id) ON DELETE CASCADE);
     CREATE TABLE IF NOT EXISTS search_history(id INTEGER PRIMARY KEY, query TEXT NOT NULL, searched_at TEXT DEFAULT CURRENT_TIMESTAMP);
     """)
-    for brand in BRANDS:
+    for brand in BRANDS + REFERENCE_BRANDS:
         db.execute("INSERT OR IGNORE INTO manufacturers(name) VALUES(?)", (brand,))
     # Verified starter entries transcribed from the cited controller manuals.
     # Bilingual explanations are stored together so the offline app can show both languages.
