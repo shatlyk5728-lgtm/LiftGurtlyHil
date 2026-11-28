@@ -2,21 +2,19 @@
 
 Офлайн-справочник кодов ошибок лифтов для Windows 11. Приложение не содержит вымышленных кодов: база изначально пустая, кроме списка производителей Otis, KONE и Schindler. Заполняйте её только по проверенной документации.
 
+## Скачать и установить
+1. Откройте вкладку **Actions** репозитория и выберите последний успешный запуск **Build LiftGurtlyHil Windows installer**.
+2. Внизу страницы в разделе **Artifacts** скачайте **LiftGurtlyHil-Windows11-Installer**.
+3. Распакуйте ZIP и запустите **LiftGurtlyHil-Setup.exe**. Установщик создаст ярлык в меню «Пуск» и предложит запуск приложения после установки. Ярлык на рабочем столе можно включить в установщике.
+
+Для постоянной прямой загрузки откройте **Releases**: каждый тег вида `v1.0.0` публикует установщик `LiftGurtlyHil-Setup.exe` и отдельную portable-версию `LiftGurtlyHil.exe`.
+
 ## Запуск из исходников
 1. Установите Python 3.12 для Windows.
 2. Выполните `python app.py`.
 
-## Сборка EXE локально
-Запустите `build_windows.bat`. Результат: `dist\LiftGurtlyHil.exe`.
-
-## Сборка через GitHub Actions
-Каждый push в main запускает Windows-сборку. Вкладка **Actions** → последний запуск → **Artifacts** → `LiftGurtlyHil-Windows11` — скачать EXE.
-Чтобы создать релиз, добавьте и отправьте тег `v1.0.0`:
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
-Workflow создаст GitHub Release с EXE во вложении.
+## Сборка локально
+Запустите `build_windows.bat` для portable EXE. Для установщика требуется Inno Setup 6 и команда `ISCC.exe installer.iss` после сборки приложения.
 
 ## Импорт данных
 В приложении нажмите **Шаблон CSV**, заполните CSV и затем выберите **Импорт CSV**. Обязательные поля: `manufacturer, model, code`. Дополнительные: `name, description, possible_causes, check_steps, urgency, safety_note, source_note`. Повторный импорт той же пары модель+код обновляет запись.
