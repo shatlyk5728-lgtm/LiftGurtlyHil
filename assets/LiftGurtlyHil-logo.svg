@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" width="900" height="300">
+  <defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1e3a8a"/><stop offset="1" stop-color="#0ea5e9"/></linearGradient></defs>
+  <rect width="900" height="300" fill="#ffffff"/>
+  <g transform="translate(40,30)">
+    <rect width="240" height="240" rx="48" fill="url(#g)"/>
+    <rect x="62" y="40" width="116" height="160" rx="10" fill="#0f172a"/>
+    <rect x="70" y="48" width="48" height="144" rx="5" fill="#e2e8f0"/>
+    <rect x="122" y="48" width="48" height="144" rx="5" fill="#cbd5e1"/>
+    <path d="M120 12 L146 40 L94 40 Z" fill="#fbbf24"/>
+    <path d="M120 228 L146 200 L94 200 Z" fill="#fbbf24"/>
+  </g>
+  <text x="320" y="152" font-family="Montserrat, 'Segoe UI', Arial, sans-serif" font-size="78" font-weight="800" fill="#0f172a" letter-spacing="1">Lift<tspan fill="#0ea5e9">GurtlyHil</tspan></text>
+  <rect x="324" y="176" width="90" height="6" rx="3" fill="#fbbf24"/>
+  <text x="324" y="222" font-family="Montserrat, 'Segoe UI', Arial, sans-serif" font-size="26" font-weight="500" fill="#475569" letter-spacing="6">LIFTLER • HYZMAT • YGTYBARLYLYK</text>
+</svg>
