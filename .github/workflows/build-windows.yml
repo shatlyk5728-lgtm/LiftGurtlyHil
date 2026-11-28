@@ -1,0 +1,30 @@
+name: Build LiftGurtlyHil for Windows
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+      - name: Build EXE
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name LiftGurtlyHil app.py
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiftGurtlyHil-Windows11
+          path: dist/LiftGurtlyHil.exe
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/LiftGurtlyHil.exe
