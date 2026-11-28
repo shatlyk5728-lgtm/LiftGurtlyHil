@@ -1,6 +1,6 @@
 ; Inno Setup installer for LiftGurtlyHil
 #define MyAppName "LiftGurtlyHil"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "2.5.4"
 #define MyAppPublisher "LiftGurtlyHil"
 #define MyAppExeName "LiftGurtlyHil.exe"
 
