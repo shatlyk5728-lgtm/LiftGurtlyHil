@@ -1,7 +1,7 @@
 import csv
+import json
 import os
 import sqlite3
-import sys
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
@@ -9,22 +9,58 @@ from pathlib import Path
 APP_NAME = "LiftGurtlyHil"
 APP_VERSION = "2.5.4"
 BRANDS = ("Otis", "KONE", "Schindler")
-DISCLAIMER = ("СПРАВОЧНАЯ ИНФОРМАЦИЯ. Приложение не заменяет официальную документацию "
-              "производителя. Диагностику и любые работы с лифтом должен выполнять "
-              "только обученный и допущенный специалист.")
+FIELDS = ("name", "description", "possible_causes", "check_steps", "urgency", "safety_note", "source_note")
+COLUMNS = ("manufacturer", "model", "code") + FIELDS
+
+TEXT = {
+ "ru": {
+  "subtitle":"СПРАВОЧНИК КОДОВ ОШИБОК ЛИФТОВ", "manufacturer":"Производитель", "all_brands":"Все производители",
+  "model":"Модель", "all_models":"Все модели", "search":"Поиск по коду или описанию…", "search_title":"Поиск",
+  "results":"Найденные ошибки", "details":"Карточка ошибки", "import":"Импорт", "export":"Экспорт",
+  "template":"Шаблон CSV", "favorites":"★ Избранное", "history":"История поиска", "empty":"Выберите код ошибки слева.",
+  "no_data":"Пока нет записей. Импортируйте проверенную базу CSV или JSON.",
+  "manufacturer_l":"Производитель", "model_l":"Модель", "code":"Код ошибки", "name":"Название",
+  "description":"Описание", "possible_causes":"Возможные причины", "check_steps":"Шаги проверки",
+  "urgency":"Срочность", "safety_note":"Предупреждение", "source_note":"Источник",
+  "language":"Язык", "count":"Записей в справочнике", "shown":"Показано", "all":"Все",
+  "import_ok":"Импортировано / обновлено записей: ", "export_ok":"Файл успешно сохранён.",
+  "template_ok":"Шаблон CSV сохранён.", "required":"Обязательные поля: manufacturer, model, code.",
+  "bad_file":"Неподдерживаемый формат или неверная структура файла.", "favorite_added":"Добавлено в избранное",
+  "favorite_removed":"Удалено из избранного", "close":"Закрыть", "empty_fav":"В избранном пока ничего нет.",
+  "empty_hist":"История поиска пуста.", "safety":"СПРАВОЧНАЯ ИНФОРМАЦИЯ. Не заменяет официальную документацию производителя. Диагностику и любые работы с лифтом выполняет только обученный и допущенный специалист.",
+  "source_required":"У записи должен быть указан источник для проверки."
+ },
+ "tk": {
+  "subtitle":"LIFT ÝALŇYŞ KODLARY BOÝUNÇA MAGLUMAT KITAPÇASY", "manufacturer":"Öndüriji", "all_brands":"Ähli öndürijiler",
+  "model":"Model", "all_models":"Ähli modeller", "search":"Kod ýa-da düşündiriş boýunça gözleg…", "search_title":"Gözleg",
+  "results":"Tapylan ýalňyşlyklar", "details":"Ýalňyşlyk maglumatlary", "import":"Import", "export":"Eksport",
+  "template":"CSV nusgasy", "favorites":"★ Saýlananlar", "history":"Gözleg taryhy", "empty":"Çep tarapdan ýalňyşlyk koduny saýlaň.",
+  "no_data":"Entäk ýazgy ýok. Barlanan CSV ýa-da JSON maglumatlar binýadyny import ediň.",
+  "manufacturer_l":"Öndüriji", "model_l":"Model", "code":"Ýalňyşlyk kody", "name":"Ady",
+  "description":"Düşündiriş", "possible_causes":"Mümkin sebäpler", "check_steps":"Barlag ädimleri",
+  "urgency":"Gyssaglylyk", "safety_note":"Howpsuzlyk duýduryşy", "source_note":"Çeşme",
+  "language":"Dil", "count":"Binýaddaky ýazgylar", "shown":"Görkezilýär", "all":"Ählisi",
+  "import_ok":"Import edilen / täzelenen ýazgylar: ", "export_ok":"Faýl üstünlikli saklandy.",
+  "template_ok":"CSV nusgasy saklandy.", "required":"Hökmany meýdanlar: manufacturer, model, code.",
+  "bad_file":"Faýlyň görnüşi goldanylmaýar ýa-da gurluşy nädogry.", "favorite_added":"Saýlananlara goşuldy",
+  "favorite_removed":"Saýlananlardan aýryldy", "close":"Ýap", "empty_fav":"Saýlananlarda entäk ýazgy ýok.",
+  "empty_hist":"Gözleg taryhy boş.", "safety":"MAGLUMAT ÜÇIN. Öndürijiniň resmi resminamalarynyň ornuny tutmaýar. Lift bilen bagly anyklaýyş we ähli işler diňe ýörite taýýarlykly, ygtyýarly hünärmen tarapyndan ýerine ýetirilmelidir.",
+  "source_required":"Ýazgyda barlamak üçin çeşme görkezilmelidir."
+ }
+}
 
 def data_dir():
-    root = Path(os.environ.get("LOCALAPPDATA", Path.home())) / APP_NAME
-    root.mkdir(parents=True, exist_ok=True)
-    return root
+    p = Path(os.environ.get("LOCALAPPDATA", Path.home())) / APP_NAME
+    p.mkdir(parents=True, exist_ok=True)
+    return p
 
 DB_PATH = data_dir() / "liftgurtlyhil.db"
 
 def connect():
     db = sqlite3.connect(DB_PATH)
     db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys=ON")
     db.executescript("""
-    PRAGMA foreign_keys=ON;
     CREATE TABLE IF NOT EXISTS manufacturers(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL);
     CREATE TABLE IF NOT EXISTS models(id INTEGER PRIMARY KEY, manufacturer_id INTEGER NOT NULL REFERENCES manufacturers(id), name TEXT NOT NULL, UNIQUE(manufacturer_id,name));
     CREATE TABLE IF NOT EXISTS errors(id INTEGER PRIMARY KEY, model_id INTEGER NOT NULL REFERENCES models(id), code TEXT NOT NULL, name TEXT DEFAULT '', description TEXT DEFAULT '', possible_causes TEXT DEFAULT '', check_steps TEXT DEFAULT '', urgency TEXT DEFAULT '', safety_note TEXT DEFAULT '', source_note TEXT DEFAULT '', UNIQUE(model_id,code));
@@ -38,196 +74,319 @@ def connect():
 
 class LiftGurtlyHil:
     def __init__(self, root):
-        self.root = root
-        self.db = connect()
+        self.root, self.db = root, connect()
+        self.lang = tk.StringVar(value="ru")
+        self.brand = tk.StringVar()
+        self.model = tk.StringVar()
+        self.query = tk.StringVar()
+        self.only_favorites = False
+        self.rows = []
+        self.selected_id = None
         self.closing = False
         self.root.title(f"{APP_NAME} v{APP_VERSION}")
-        self.root.geometry("1080x700")
-        self.root.minsize(850, 560)
-        self.root.configure(bg="#f1f5f9")
+        self.root.geometry("1220x790")
+        self.root.minsize(980, 650)
+        self.root.configure(bg="#eef2f7")
         self.root.protocol("WM_DELETE_WINDOW", self.animate_exit)
+        self.style()
         self.build_ui()
         self.refresh()
 
+    def t(self, key):
+        return TEXT[self.lang.get()].get(key, key)
+
+    def style(self):
+        s = ttk.Style()
+        try: s.theme_use("clam")
+        except tk.TclError: pass
+        s.configure("TFrame", background="#eef2f7")
+        s.configure("Card.TFrame", background="#ffffff")
+        s.configure("TLabel", background="#eef2f7", foreground="#172033", font=("Segoe UI", 10))
+        s.configure("Title.TLabel", background="#101c33", foreground="#ffffff", font=("Segoe UI", 19, "bold"))
+        s.configure("Sub.TLabel", background="#101c33", foreground="#a9c2e8", font=("Segoe UI", 9))
+        s.configure("CardTitle.TLabel", background="#ffffff", foreground="#15243b", font=("Segoe UI", 12, "bold"))
+        s.configure("TButton", font=("Segoe UI", 9), padding=(10, 7), background="#e4ebf5")
+        s.map("TButton", background=[("active", "#d4e2f5")])
+        s.configure("Accent.TButton", background="#1769aa", foreground="#ffffff", padding=(12, 8))
+        s.map("Accent.TButton", background=[("active", "#12578e")])
+        s.configure("Treeview", font=("Segoe UI", 9), rowheight=31, background="#ffffff", fieldbackground="#ffffff")
+        s.configure("Treeview.Heading", font=("Segoe UI", 9, "bold"), background="#e8eef6", foreground="#253650")
+        s.configure("TCombobox", padding=6)
+        s.configure("TEntry", padding=7)
+
     def build_ui(self):
-        top = tk.Frame(self.root, bg="#0f172a", height=76)
-        top.pack(fill="x")
-        top.pack_propagate(False)
-        tk.Label(top, text=f"⬆  Lift", fg="white", bg="#0f172a",
-                 font=("Segoe UI", 22, "bold")).pack(side="left", padx=(22, 0))
-        tk.Label(top, text="GurtlyHil", fg="#38bdf8", bg="#0f172a",
-                 font=("Segoe UI", 22, "bold")).pack(side="left")
-        tk.Label(top, text="СПРАВОЧНИК КОДОВ ОШИБОК ЛИФТОВ", fg="#cbd5e1",
-                 bg="#0f172a", font=("Segoe UI", 9)).pack(side="right", padx=22)
+        header = tk.Frame(self.root, bg="#101c33", height=86)
+        header.pack(fill="x"); header.pack_propagate(False)
+        tk.Label(header, text="LIFT", bg="#101c33", fg="#ffffff", font=("Segoe UI", 23, "bold")).pack(side="left", padx=(24, 2))
+        tk.Label(header, text="GurtlyHil", bg="#101c33", fg="#38bdf8", font=("Segoe UI", 23, "bold")).pack(side="left")
+        self.subtitle = ttk.Label(header, text=self.t("subtitle"), style="Sub.TLabel")
+        self.subtitle.pack(side="left", padx=22, pady=(8,0))
+        langbox = ttk.Combobox(header, textvariable=self.lang, state="readonly", width=13, values=("Русский", "Türkmençe"))
+        langbox.pack(side="right", padx=20)
+        langbox.current(0)
+        langbox.bind("<<ComboboxSelected>>", self.change_language)
+        self.langbox = langbox
+        self.version = tk.Label(header, text=f"v{APP_VERSION}", bg="#101c33", fg="#9fb4d0", font=("Segoe UI", 9))
+        self.version.pack(side="right", padx=4)
 
-        bar = ttk.Frame(self.root, padding=12)
-        bar.pack(fill="x")
-        self.brand = tk.StringVar(value="Все производители")
-        self.model = tk.StringVar(value="Все модели")
-        self.query = tk.StringVar()
-        ttk.Label(bar, text="Производитель").pack(side="left")
-        self.brand_box = ttk.Combobox(bar, textvariable=self.brand, state="readonly", width=18,
-                                      values=("Все производители",) + BRANDS)
-        self.brand_box.pack(side="left", padx=(6, 14))
-        self.brand_box.bind("<<ComboboxSelected>>", lambda e: self.refresh())
-        ttk.Label(bar, text="Поиск").pack(side="left")
-        search = ttk.Entry(bar, textvariable=self.query, width=34)
-        search.pack(side="left", padx=6)
-        search.bind("<KeyRelease>", lambda e: self.refresh())
-        ttk.Button(bar, text="Импорт CSV", command=self.import_csv).pack(side="right", padx=4)
-        ttk.Button(bar, text="Шаблон CSV", command=self.export_template).pack(side="right", padx=4)
+        toolbar = tk.Frame(self.root, bg="#eef2f7", padx=18, pady=14)
+        toolbar.pack(fill="x")
+        self.brand_label = ttk.Label(toolbar, text=self.t("manufacturer")); self.brand_label.grid(row=0,column=0,sticky="w")
+        self.brand_box = ttk.Combobox(toolbar, textvariable=self.brand, state="readonly", width=20)
+        self.brand_box.grid(row=1,column=0,padx=(0,12),pady=(4,0),sticky="ew")
+        self.brand_box.bind("<<ComboboxSelected>>", self.brand_changed)
+        self.model_label = ttk.Label(toolbar, text=self.t("model")); self.model_label.grid(row=0,column=1,sticky="w")
+        self.model_box = ttk.Combobox(toolbar, textvariable=self.model, state="readonly", width=20)
+        self.model_box.grid(row=1,column=1,padx=(0,12),pady=(4,0),sticky="ew")
+        self.model_box.bind("<<ComboboxSelected>>", lambda e:self.refresh())
+        self.search_label = ttk.Label(toolbar, text=self.t("search_title")); self.search_label.grid(row=0,column=2,sticky="w")
+        self.search_entry = ttk.Entry(toolbar, textvariable=self.query, width=35)
+        self.search_entry.grid(row=1,column=2,padx=(0,12),pady=(4,0),sticky="ew")
+        self.search_entry.bind("<KeyRelease>", self.search_changed)
+        toolbar.columnconfigure(2,weight=1)
+        self.fav_button = ttk.Button(toolbar, text=self.t("favorites"), command=self.toggle_favorites)
+        self.fav_button.grid(row=1,column=3,padx=4)
+        self.history_button = ttk.Button(toolbar, text=self.t("history"), command=self.show_history)
+        self.history_button.grid(row=1,column=4,padx=4)
 
-        body = ttk.Panedwindow(self.root, orient="horizontal")
-        body.pack(fill="both", expand=True, padx=12, pady=(0, 10))
-        left = ttk.Frame(body, padding=6)
-        right = ttk.Frame(body, padding=12)
-        body.add(left, weight=1); body.add(right, weight=2)
-        ttk.Label(left, text="Найденные коды", font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=6)
-        self.results = tk.Listbox(left, font=("Segoe UI", 10), activestyle="none")
-        self.results.pack(fill="both", expand=True)
-        self.results.bind("<<ListboxSelect>>", self.show_selected)
-        ttk.Label(right, text="Карточка ошибки", font=("Segoe UI", 12, "bold")).pack(anchor="w")
-        self.details = tk.Text(right, wrap="word", font=("Segoe UI", 10), bg="white",
-                               relief="flat", padx=12, pady=12)
-        self.details.pack(fill="both", expand=True, pady=8)
-        self.details.configure(state="disabled")
-        foot = tk.Frame(self.root, bg="#fff7ed")
-        foot.pack(fill="x", side="bottom")
-        tk.Label(foot, text="⚠  " + DISCLAIMER, bg="#fff7ed", fg="#9a3412",
-                 font=("Segoe UI", 8), wraplength=1020, justify="left",
-                 padx=12, pady=8).pack(fill="x")
+        actions = tk.Frame(self.root, bg="#eef2f7", padx=18, pady=(0,10))
+        actions.pack(fill="x")
+        self.import_button = ttk.Button(actions, text=self.t("import")+" CSV / JSON", style="Accent.TButton", command=self.import_data)
+        self.import_button.pack(side="left", padx=(0,7))
+        self.export_button = ttk.Button(actions, text=self.t("export")+" JSON", command=self.export_json)
+        self.export_button.pack(side="left", padx=4)
+        self.template_button = ttk.Button(actions, text=self.t("template"), command=self.export_template)
+        self.template_button.pack(side="left", padx=4)
+        self.counter = tk.Label(actions, text="", bg="#eef2f7", fg="#53657d", font=("Segoe UI",9))
+        self.counter.pack(side="right", padx=6)
+
+        content = tk.Frame(self.root, bg="#eef2f7", padx=18, pady=2)
+        content.pack(fill="both", expand=True)
+        left = tk.Frame(content, bg="#ffffff", highlightbackground="#dce4ef", highlightthickness=1)
+        left.pack(side="left", fill="both", expand=True, padx=(0,10))
+        right = tk.Frame(content, bg="#ffffff", width=430, highlightbackground="#dce4ef", highlightthickness=1)
+        right.pack(side="right", fill="both", expand=True); right.pack_propagate(False)
+        self.results_title = ttk.Label(left, text=self.t("results"), style="CardTitle.TLabel")
+        self.results_title.pack(anchor="w", padx=14, pady=12)
+        cols=("manufacturer","model","code","name")
+        self.tree=ttk.Treeview(left, columns=cols, show="headings", selectmode="browse")
+        for c,w in zip(cols,(115,125,105,220)):
+            self.tree.heading(c,text=self.t(c if c in ("manufacturer","model","code","name") else c))
+            self.tree.column(c,width=w,anchor="w")
+        self.tree.pack(fill="both",expand=True,padx=10,pady=(0,10))
+        self.tree.bind("<<TreeviewSelect>>",self.show_selected)
+        self.details_title=ttk.Label(right,text=self.t("details"),style="CardTitle.TLabel")
+        self.details_title.pack(anchor="w",padx=16,pady=12)
+        self.detail_text=tk.Text(right,wrap="word",font=("Segoe UI",10),bg="#ffffff",fg="#26364d",relief="flat",padx=16,pady=8,spacing1=3,spacing3=5)
+        self.detail_text.pack(fill="both",expand=True,padx=3,pady=(0,4))
+        self.detail_text.configure(state="disabled")
+        self.favorite_detail=ttk.Button(right,text="☆",command=self.toggle_selected_favorite)
+        self.favorite_detail.pack(anchor="e",padx=14,pady=(0,12))
+        footer=tk.Frame(self.root,bg="#fff4e5",padx=18,pady=9)
+        footer.pack(fill="x",side="bottom")
+        self.disclaimer=tk.Label(footer,text=self.t("safety"),bg="#fff4e5",fg="#874b12",font=("Segoe UI",8),wraplength=1180,justify="left")
+        self.disclaimer.pack(fill="x")
+
+    def change_language(self, _event=None):
+        self.lang.set("ru" if self.langbox.get()=="Русский" else "tk")
+        self.update_labels()
+        self.refresh()
+
+    def update_labels(self):
+        self.subtitle.configure(text=self.t("subtitle"))
+        self.brand_label.configure(text=self.t("manufacturer")); self.model_label.configure(text=self.t("model"))
+        self.search_label.configure(text=self.t("search_title"))
+        self.search_entry.configure(foreground="#1f2937")
+        self.fav_button.configure(text=self.t("favorites") if not self.only_favorites else self.t("all"))
+        self.history_button.configure(text=self.t("history"))
+        self.import_button.configure(text=self.t("import")+" CSV / JSON")
+        self.export_button.configure(text=self.t("export")+" JSON")
+        self.template_button.configure(text=self.t("template"))
+        self.results_title.configure(text=self.t("results")); self.details_title.configure(text=self.t("details"))
+        self.disclaimer.configure(text=self.t("safety"))
+        for c,k in zip(("manufacturer","model","code","name"),("manufacturer_l","model_l","code","name")):
+            self.tree.heading(c,text=self.t(k))
+
+    def brand_changed(self,_event=None):
+        self.update_models()
+        self.refresh()
+
+    def update_models(self):
+        if self.brand.get()==self.t("all_brands") or not self.brand.get():
+            names=[r[0] for r in self.db.execute("SELECT DISTINCT name FROM models ORDER BY name")]
+        else:
+            names=[r[0] for r in self.db.execute("SELECT m.name FROM models m JOIN manufacturers f ON f.id=m.manufacturer_id WHERE f.name=? ORDER BY m.name",(self.brand.get(),))]
+        self.model_box["values"]=(self.t("all_models"),*names)
+        self.model.set(self.t("all_models"))
+
+    def search_changed(self,_event=None):
+        if hasattr(self,"search_job") and self.search_job:
+            self.root.after_cancel(self.search_job)
+        self.search_job=self.root.after(220,self.refresh)
 
     def refresh(self):
-        q = self.query.get().strip()
-        brand = self.brand.get()
-        sql = """SELECT e.*, m.name AS model, mf.name AS manufacturer
-                 FROM errors e JOIN models m ON m.id=e.model_id
-                 JOIN manufacturers mf ON mf.id=m.manufacturer_id WHERE 1=1"""
-        args = []
-        if brand != "Все производители":
-            sql += " AND mf.name=?"; args.append(brand)
+        if not hasattr(self,"tree"): return
+        all_brands=self.t("all_brands"); all_models=self.t("all_models")
+        brands=[r[0] for r in self.db.execute("SELECT name FROM manufacturers ORDER BY name")]
+        self.brand_box["values"]=(all_brands,*brands)
+        if not self.brand.get() or self.brand.get() not in self.brand_box["values"]: self.brand.set(all_brands)
+        if not self.model.get(): self.model.set(all_models)
+        if self.brand.get()==all_brands:
+            model_names=[r[0] for r in self.db.execute("SELECT DISTINCT name FROM models ORDER BY name")]
+        else:
+            model_names=[r[0] for r in self.db.execute("SELECT m.name FROM models m JOIN manufacturers f ON f.id=m.manufacturer_id WHERE f.name=? ORDER BY m.name",(self.brand.get(),))]
+        self.model_box["values"]=(all_models,*model_names)
+        if self.model.get() not in self.model_box["values"]: self.model.set(all_models)
+        sql="""SELECT e.*,m.name AS model,f.name AS manufacturer,
+               EXISTS(SELECT 1 FROM favorites z WHERE z.error_id=e.id) AS favorite
+               FROM errors e JOIN models m ON m.id=e.model_id JOIN manufacturers f ON f.id=m.manufacturer_id WHERE 1=1"""
+        args=[]
+        if self.brand.get()!=all_brands: sql+=" AND f.name=?";args.append(self.brand.get())
+        if self.model.get()!=all_models: sql+=" AND m.name=?";args.append(self.model.get())
+        q=self.query.get().strip()
         if q:
-            sql += " AND (e.code LIKE ? OR e.name LIKE ? OR e.description LIKE ?)"
-            args += [f"%{q}%"] * 3
-            if len(q) >= 2:
-                self.db.execute("INSERT INTO search_history(query) VALUES(?)", (q,))
-        sql += " ORDER BY mf.name,m.name,e.code LIMIT 500"
-        self.rows = self.db.execute(sql, args).fetchall()
-        self.results.delete(0, "end")
+            sql+=" AND (e.code LIKE ? OR e.name LIKE ? OR e.description LIKE ? OR f.name LIKE ? OR m.name LIKE ?)"
+            args.extend([f"%{q}%"]*5)
+        if self.only_favorites: sql+=" AND EXISTS(SELECT 1 FROM favorites z WHERE z.error_id=e.id)"
+        sql+=" ORDER BY f.name,m.name,e.code LIMIT 1500"
+        self.rows=self.db.execute(sql,args).fetchall()
+        self.tree.delete(*self.tree.get_children())
         for r in self.rows:
-            self.results.insert("end", f"[{r['manufacturer']}] {r['model']} — {r['code']}  {r['name']}")
-        self.set_details("Выберите код ошибки слева.\n\nДобавляйте проверенные сведения через импорт CSV.")
+            self.tree.insert("", "end", iid=str(r["id"]), values=(r["manufacturer"],r["model"],r["code"],r["name"]),tags=("favorite" if r["favorite"] else "normal",))
+        self.tree.tag_configure("favorite",foreground="#b7791f")
+        total=self.db.execute("SELECT COUNT(*) FROM errors").fetchone()[0]
+        self.counter.configure(text=f"{self.t('count')}: {total}  •  {self.t('shown')}: {len(self.rows)}")
+        if self.rows:
+            self.set_details(self.t("empty"))
+        else:
+            self.set_details(self.t("empty_fav") if self.only_favorites else self.t("no_data"))
+        self.favorite_detail.configure(text="☆")
 
-    def set_details(self, value):
-        self.details.configure(state="normal"); self.details.delete("1.0", "end")
-        self.details.insert("1.0", value); self.details.configure(state="disabled")
+    def set_details(self,value):
+        self.detail_text.configure(state="normal");self.detail_text.delete("1.0","end")
+        self.detail_text.insert("1.0",value);self.detail_text.configure(state="disabled")
+        self.selected_id=None
 
-    def show_selected(self, _event=None):
-        sel = self.results.curselection()
-        if not sel: return
-        r = self.rows[sel[0]]
-        fields = [("Производитель", r["manufacturer"]), ("Модель", r["model"]),
-                  ("Код", r["code"]), ("Название", r["name"]), ("Описание", r["description"]),
-                  ("Возможные причины", r["possible_causes"]), ("Шаги проверки", r["check_steps"]),
-                  ("Срочность", r["urgency"]), ("Предупреждение", r["safety_note"]),
-                  ("Источник", r["source_note"])]
-        self.set_details("\n\n".join(f"{k}:\n{v or '—'}" for k,v in fields))
+    def show_selected(self,_event=None):
+        sel=self.tree.selection()
+        if not sel:return
+        error_id=int(sel[0])
+        r=self.db.execute("""SELECT e.*,m.name AS model,f.name AS manufacturer,
+          EXISTS(SELECT 1 FROM favorites z WHERE z.error_id=e.id) AS favorite
+          FROM errors e JOIN models m ON m.id=e.model_id JOIN manufacturers f ON f.id=m.manufacturer_id WHERE e.id=?""",(error_id,)).fetchone()
+        if not r:return
+        self.selected_id=error_id
+        labels=(("manufacturer_l","manufacturer"),("model_l","model"),("code","code"),("name","name"),("description","description"),("possible_causes","possible_causes"),("check_steps","check_steps"),("urgency","urgency"),("safety_note","safety_note"),("source_note","source_note"))
+        content="\n\n".join(f"{self.t(label)}\n{r[field] or '—'}" for label,field in labels)
+        self.detail_text.configure(state="normal");self.detail_text.delete("1.0","end");self.detail_text.insert("1.0",content);self.detail_text.configure(state="disabled")
+        self.favorite_detail.configure(text="★ В избранном" if r["favorite"] else "☆ В избранное")
 
-    def import_csv(self):
-        path = filedialog.askopenfilename(filetypes=[("CSV", "*.csv")])
-        if not path: return
-        count = 0
+    def toggle_selected_favorite(self):
+        if self.selected_id is None:return
+        exists=self.db.execute("SELECT 1 FROM favorites WHERE error_id=?",(self.selected_id,)).fetchone()
+        if exists:self.db.execute("DELETE FROM favorites WHERE error_id=?",(self.selected_id,))
+        else:self.db.execute("INSERT OR IGNORE INTO favorites(error_id) VALUES(?)",(self.selected_id,))
+        self.db.commit();self.refresh()
+
+    def toggle_favorites(self):
+        self.only_favorites=not self.only_favorites
+        self.fav_button.configure(text=self.t("all") if self.only_favorites else self.t("favorites"))
+        self.refresh()
+
+    def show_history(self):
+        win=tk.Toplevel(self.root);win.title(self.t("history"));win.geometry("520x420");win.configure(bg="#ffffff")
+        ttk.Label(win,text=self.t("history"),style="CardTitle.TLabel").pack(anchor="w",padx=16,pady=12)
+        box=tk.Listbox(win,font=("Segoe UI",10),relief="flat",bg="#f5f8fc")
+        box.pack(fill="both",expand=True,padx=16,pady=8)
+        history=self.db.execute("SELECT query,searched_at FROM search_history ORDER BY id DESC LIMIT 100").fetchall()
+        for row in history:box.insert("end",f"{row['searched_at']}  —  {row['query']}")
+        if not history:box.insert("end",self.t("empty_hist"))
+        ttk.Button(win,text=self.t("close"),command=win.destroy).pack(anchor="e",padx=16,pady=12)
+
+    def import_data(self):
+        path=filedialog.askopenfilename(filetypes=[("Данные CSV / JSON","*.csv *.json"),("CSV","*.csv"),("JSON","*.json")])
+        if not path:return
         try:
-            with open(path, "r", encoding="utf-8-sig", newline="") as f:
-                reader = csv.DictReader(f)
-                required = {"manufacturer","model","code"}
-                if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
-                    raise ValueError("Нужны колонки manufacturer, model, code")
-                for row in reader:
-                    brand = (row.get("manufacturer") or "").strip()
-                    model = (row.get("model") or "").strip()
-                    code = (row.get("code") or "").strip()
-                    if not brand or not model or not code: continue
-                    self.db.execute("INSERT OR IGNORE INTO manufacturers(name) VALUES(?)",(brand,))
-                    mid = self.db.execute("SELECT id FROM manufacturers WHERE name=?",(brand,)).fetchone()[0]
-                    self.db.execute("INSERT OR IGNORE INTO models(manufacturer_id,name) VALUES(?,?)",(mid,model))
-                    model_id = self.db.execute("SELECT id FROM models WHERE manufacturer_id=? AND name=?",(mid,model)).fetchone()[0]
-                    cols = ("name","description","possible_causes","check_steps","urgency","safety_note","source_note")
-                    vals = [row.get(c,"") or "" for c in cols]
-                    self.db.execute("""INSERT INTO errors(model_id,code,name,description,possible_causes,check_steps,urgency,safety_note,source_note)
-                      VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(model_id,code) DO UPDATE SET
-                      name=excluded.name,description=excluded.description,possible_causes=excluded.possible_causes,
-                      check_steps=excluded.check_steps,urgency=excluded.urgency,safety_note=excluded.safety_note,source_note=excluded.source_note""",
-                      [model_id,code]+vals)
-                    count += 1
-            self.db.commit(); self.refresh()
-            messagebox.showinfo(APP_NAME, f"Импортировано/обновлено записей: {count}")
+            if path.lower().endswith(".json"):
+                with open(path,"r",encoding="utf-8-sig") as f: rows=json.load(f)
+                if isinstance(rows,dict):rows=rows.get("errors",[])
+            else:
+                with open(path,"r",encoding="utf-8-sig",newline="") as f:rows=list(csv.DictReader(f))
+            if not isinstance(rows,list) or (rows and not {"manufacturer","model","code"}.issubset(rows[0])):
+                raise ValueError(self.t("required"))
+            count=0
+            for row in rows:
+                brand=str(row.get("manufacturer") or "").strip()
+                model=str(row.get("model") or "").strip()
+                code=str(row.get("code") or "").strip()
+                if not brand or not model or not code:continue
+                self.db.execute("INSERT OR IGNORE INTO manufacturers(name) VALUES(?)",(brand,))
+                mid=self.db.execute("SELECT id FROM manufacturers WHERE name=?",(brand,)).fetchone()[0]
+                self.db.execute("INSERT OR IGNORE INTO models(manufacturer_id,name) VALUES(?,?)",(mid,model))
+                model_id=self.db.execute("SELECT id FROM models WHERE manufacturer_id=? AND name=?",(mid,model)).fetchone()[0]
+                values=[str(row.get(k) or "") for k in FIELDS]
+                self.db.execute("""INSERT INTO errors(model_id,code,name,description,possible_causes,check_steps,urgency,safety_note,source_note)
+                VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(model_id,code) DO UPDATE SET
+                name=excluded.name,description=excluded.description,possible_causes=excluded.possible_causes,
+                check_steps=excluded.check_steps,urgency=excluded.urgency,safety_note=excluded.safety_note,source_note=excluded.source_note""",[model_id,code]+values)
+                count+=1
+            self.db.commit();self.only_favorites=False;self.refresh()
+            messagebox.showinfo(APP_NAME,self.t("import_ok")+str(count))
         except Exception as exc:
-            self.db.rollback(); messagebox.showerror("Ошибка импорта", str(exc))
+            self.db.rollback();messagebox.showerror(APP_NAME,str(exc) or self.t("bad_file"))
+
+    def export_json(self):
+        path=filedialog.asksaveasfilename(defaultextension=".json",initialfile="LiftGurtlyHil-database.json",filetypes=[("JSON","*.json")])
+        if not path:return
+        rows=self.db.execute("""SELECT f.name AS manufacturer,m.name AS model,e.code,e.name,e.description,e.possible_causes,e.check_steps,e.urgency,e.safety_note,e.source_note
+        FROM errors e JOIN models m ON m.id=e.model_id JOIN manufacturers f ON f.id=m.manufacturer_id ORDER BY f.name,m.name,e.code""").fetchall()
+        with open(path,"w",encoding="utf-8") as f:json.dump([dict(r) for r in rows],f,ensure_ascii=False,indent=2)
+        messagebox.showinfo(APP_NAME,self.t("export_ok"))
 
     def export_template(self):
-        path = filedialog.asksaveasfilename(defaultextension=".csv", initialfile="LiftGurtlyHil_errors_template.csv",
-                                             filetypes=[("CSV","*.csv")])
-        if not path: return
-        columns = ["manufacturer","model","code","name","description","possible_causes","check_steps","urgency","safety_note","source_note"]
-        with open(path,"w",encoding="utf-8-sig",newline="") as f:
-            w=csv.DictWriter(f,fieldnames=columns); w.writeheader()
-        messagebox.showinfo(APP_NAME, "Пустой шаблон CSV сохранён.")
+        path=filedialog.asksaveasfilename(defaultextension=".csv",initialfile="LiftGurtlyHil_errors_template.csv",filetypes=[("CSV","*.csv")])
+        if not path:return
+        with open(path,"w",encoding="utf-8-sig",newline="") as f:csv.DictWriter(f,fieldnames=COLUMNS).writeheader()
+        messagebox.showinfo(APP_NAME,self.t("template_ok"))
 
     def animate_exit(self):
-        if self.closing: return
-        self.closing = True
+        if self.closing:return
+        self.closing=True
         try:
-            self.root.attributes("-alpha", 1.0)
             def fade(a=1.0):
-                a -= 0.08
-                if a <= 0:
-                    self.db.close(); self.root.destroy(); return
-                self.root.attributes("-alpha", a)
-                self.root.after(22, lambda: fade(a))
+                a-=0.08
+                if a<=0:self.db.close();self.root.destroy();return
+                self.root.attributes("-alpha",a);self.root.after(18,lambda:fade(a))
             fade()
-        except tk.TclError:
-            self.db.close(); self.root.destroy()
+        except tk.TclError:self.db.close();self.root.destroy()
 
 def draw_brand(canvas):
-    # Vector-style rendering based on the supplied LiftGurtlyHil SVG mark.
-    canvas.create_rectangle(0,0,640,240,fill="white",outline="")
-    canvas.create_rectangle(42,34,202,194,fill="#1e3a8a",outline="",width=0)
-    canvas.create_rectangle(83,60,161,168,fill="#0f172a",outline="")
-    canvas.create_rectangle(88,65,120,163,fill="#e2e8f0",outline="")
-    canvas.create_rectangle(124,65,156,163,fill="#cbd5e1",outline="")
-    canvas.create_polygon(122,42,140,60,104,60,fill="#fbbf24",outline="")
-    canvas.create_polygon(122,186,140,168,104,168,fill="#fbbf24",outline="")
-    canvas.create_text(235,105,text="Lift",anchor="w",fill="#0f172a",font=("Segoe UI",42,"bold"))
-    canvas.create_text(325,105,text="GurtlyHil",anchor="w",fill="#0ea5e9",font=("Segoe UI",42,"bold"))
-    canvas.create_rectangle(238,126,300,131,fill="#fbbf24",outline="")
-    canvas.create_text(238,157,text="LIFTLER  •  HYZMAT  •  YGTYBARLYLYK",anchor="w",
-                       fill="#475569",font=("Segoe UI",11))
+    canvas.create_rectangle(0,0,660,250,fill="#f8fbff",outline="")
+    canvas.create_rectangle(44,35,204,195,fill="#1e3a8a",outline="")
+    canvas.create_rectangle(85,62,163,168,fill="#0f172a",outline="")
+    canvas.create_rectangle(91,67,122,163,fill="#e2e8f0",outline="")
+    canvas.create_rectangle(127,67,157,163,fill="#cbd5e1",outline="")
+    canvas.create_polygon(124,43,142,62,106,62,fill="#fbbf24",outline="")
+    canvas.create_polygon(124,190,142,171,106,171,fill="#fbbf24",outline="")
+    canvas.create_text(238,105,text="Lift",anchor="w",fill="#0f172a",font=("Segoe UI",43,"bold"))
+    canvas.create_text(329,105,text="GurtlyHil",anchor="w",fill="#0ea5e9",font=("Segoe UI",43,"bold"))
+    canvas.create_text(241,159,text="LIFTLER  •  HYZMAT  •  YGTYBARLYLYK",anchor="w",fill="#475569",font=("Segoe UI",11))
 
 def launch():
-    root = tk.Tk()
-    root.withdraw()
-    splash = tk.Toplevel(root)
-    splash.overrideredirect(True)
-    splash.configure(bg="white")
-    width,height=640,240
-    x=(splash.winfo_screenwidth()-width)//2; y=(splash.winfo_screenheight()-height)//2
-    splash.geometry(f"{width}x{height}+{x}+{y}")
-    splash.attributes("-alpha",0.0)
-    canvas=tk.Canvas(splash,width=width,height=height,bg="white",highlightthickness=0)
-    canvas.pack(fill="both",expand=True)
-    draw_brand(canvas)
-    canvas.create_text(320,210,text=f"Загрузка справочника…  •  v{APP_VERSION}",fill="#64748b",font=("Segoe UI",9))
-    def fade_in(a=0.0):
-        a=min(1.0,a+0.08); splash.attributes("-alpha",a)
-        if a<1: splash.after(25,lambda:fade_in(a))
-        else: splash.after(950, open_main)
+    root=tk.Tk();root.withdraw()
+    splash=tk.Toplevel(root);splash.overrideredirect(True);splash.configure(bg="#f8fbff")
+    width,height=660,250
+    x=(splash.winfo_screenwidth()-width)//2;y=(splash.winfo_screenheight()-height)//2
+    splash.geometry(f"{width}x{height}+{x}+{y}");splash.attributes("-alpha",0.0)
+    canvas=tk.Canvas(splash,width=width,height=height,bg="#f8fbff",highlightthickness=0);canvas.pack(fill="both",expand=True)
+    draw_brand(canvas);canvas.create_text(330,222,text=f"v{APP_VERSION}  •  maglumatlar binýady ýüklenýär",fill="#64748b",font=("Segoe UI",9))
     def open_main():
-        splash.destroy()
-        root.deiconify()
-        LiftGurtlyHil(root)
-    fade_in()
-    root.mainloop()
+        splash.destroy();root.deiconify();LiftGurtlyHil(root)
+    def fade(a=0.0):
+        a=min(1.0,a+0.08);splash.attributes("-alpha",a)
+        if a<1:splash.after(22,lambda:fade(a))
+        else:splash.after(700,open_main)
+    fade();root.mainloop()
 
-if __name__ == "__main__":
+if __name__=="__main__":
     launch()
