@@ -76,6 +76,8 @@ class LiftGurtlyHil:
     def __init__(self, root):
         self.root, self.db = root, connect()
         self.lang = tk.StringVar(value="ru")
+        self.lang_choice = tk.StringVar(value="Русский")
+        self.last_logged_query = ""
         self.brand = tk.StringVar()
         self.model = tk.StringVar()
         self.query = tk.StringVar()
@@ -121,7 +123,7 @@ class LiftGurtlyHil:
         tk.Label(header, text="GurtlyHil", bg="#101c33", fg="#38bdf8", font=("Segoe UI", 23, "bold")).pack(side="left")
         self.subtitle = ttk.Label(header, text=self.t("subtitle"), style="Sub.TLabel")
         self.subtitle.pack(side="left", padx=22, pady=(8,0))
-        langbox = ttk.Combobox(header, textvariable=self.lang, state="readonly", width=13, values=("Русский", "Türkmençe"))
+        langbox = ttk.Combobox(header, textvariable=self.lang_choice, state="readonly", width=13, values=("Русский", "Türkmençe"))
         langbox.pack(side="right", padx=20)
         langbox.current(0)
         langbox.bind("<<ComboboxSelected>>", self.change_language)
@@ -244,6 +246,10 @@ class LiftGurtlyHil:
         if self.brand.get()!=all_brands: sql+=" AND f.name=?";args.append(self.brand.get())
         if self.model.get()!=all_models: sql+=" AND m.name=?";args.append(self.model.get())
         q=self.query.get().strip()
+        if len(q)>=2 and q!=self.last_logged_query:
+            self.db.execute("INSERT INTO search_history(query) VALUES(?)",(q,)); self.db.commit(); self.last_logged_query=q
+        elif len(q)<2:
+            self.last_logged_query=""
         if q:
             sql+=" AND (e.code LIKE ? OR e.name LIKE ? OR e.description LIKE ? OR f.name LIKE ? OR m.name LIKE ?)"
             args.extend([f"%{q}%"]*5)
