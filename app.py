@@ -188,6 +188,7 @@ class LiftGurtlyHil:
         footer.pack(fill="x",side="bottom")
         self.disclaimer=tk.Label(footer,text=self.t("safety"),bg="#fff4e5",fg="#874b12",font=("Segoe UI",8),wraplength=1180,justify="left")
         self.disclaimer.pack(fill="x")
+        self.update_labels()
 
     def change_language(self, _event=None):
         self.lang.set("ru" if self.langbox.get()=="Русский" else "tk")
